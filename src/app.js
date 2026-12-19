@@ -1,4 +1,4 @@
-import { MEM_SIZE, CHANNELS, POWER, readAll, writeChannel, toneText, parseTone, firmwareTag, powerOnMessage, setPowerOnMessage } from './codec.js';
+import { MEM_SIZE, CHANNELS, POWER, setLayout, readAll, writeChannel, toneText, parseTone, firmwareTag, powerOnMessage, setPowerOnMessage } from './codec.js';
 import { connectRadio, download, upload, WRITE_OK } from './protocol.js';
 import { openBluetooth, openSerial } from './links.js';
 import { legalCheck, planFor, REPEATER_OUTPUTS, GMRS } from './gmrs.js';
@@ -31,6 +31,7 @@ async function readRadio(opener) {
     const r = await connectRadio(link, log);
     state.radio = r;
     status(`Found ${r.model}. Reading…`);
+    setLayout(r.id);
     const img = await download(link, progress);
     loadImage(img, `${r.model} over ${link.name}`);
     downloadFile(img, backupName('before'));

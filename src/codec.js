@@ -13,6 +13,11 @@ const POWERON_MSG = 0x1c00;              // poweron_msg.msg1, 16 chars
 
 export const POWER = ['Low', 'High'];    // GMRS model: Low = 1 W, High = 8-10 W
 
+// The 4th-gen TD-H8 (ident TDH84G) keeps names in 8-byte slots, right-aligned with spaces, and marks empty
+// channels with zeros. Its other settings sit elsewhere, so it is read-only here until they are mapped.
+let nameStride = 16;
+export function setLayout(id) { nameStride = id === 'TDH84G' ? 8 : 16; }
+
 // ---- little-endian BCD ----
 function readLbcd(buf, off, len) {
   let v = 0;
@@ -93,7 +98,7 @@ function writeText(buf, off, len, text, pad = 0x00) {
 // A channel: { number, empty, rxMHz, txMHz (null = TX off), name, power, narrow, rxTone, txTone, scan, bcl }
 export function readChannel(img, n) {
   const a = CH_BASE + 16 * n;
-  if (img[a] === 0xff) return { number: n, empty: true };
+  if (img[a] === 0xff || (img[a] | img[a + 1] | img[a + 2] | img[a + 3]) === 0) return { number: n, empty: true };
   const rx = readLbcd(img, a, 4) * 10;
   const tx = allFF(img, a + 4, 4) ? null : readLbcd(img, a + 4, 4) * 10;
   return {
@@ -101,7 +106,7 @@ export function readChannel(img, n) {
     empty: false,
     rxMHz: rx / 1e6,
     txMHz: tx === null ? null : tx / 1e6,
-    name: readText(img, NAME_BASE + 16 * (n - 1), 8),
+    name: readText(img, NAME_BASE + nameStride * (n - 1), 8).trim(),
     rxTone: decodeTone(img, a + 8),
     txTone: decodeTone(img, a + 10),
     bcl: ((img[a + 13] >> 2) & 1) === 1,
@@ -133,7 +138,7 @@ export function writeChannel(img, ch) {
   img[a + 13] = keep13 | (ch.bcl ? 0x04 : 0);
   const p = Math.max(0, POWER.indexOf(ch.power));
   img[a + 14] = keep14 | (p << 4) | (ch.narrow ? 0x08 : 0);
-  writeText(img, NAME_BASE + 16 * (n - 1), 8, (ch.name || '').slice(0, 8));
+  writeText(img, NAME_BASE + nameStride * (n - 1), 8, (ch.name || '').slice(0, 8));
   setBit(img, SCAN_ADD, n - 1, ch.scan !== false);
 }
 
