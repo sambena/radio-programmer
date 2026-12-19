@@ -13,6 +13,12 @@ It reads and writes the channel memory only. It has no firmware commands, so it 
 The memory layout and clone protocol come from CHIRP's `tdh8.py` driver.
 The Bluetooth side is untested on a real radio: the page searches common BLE serial services and logs what it finds under "Connection log".
 
+## On a phone
+
+Open https://cougarcave.dev/radio/ in Chrome on Android, then menu → **Add to Home screen** (or **Install app**). It opens like an app and works without signal once loaded. iPhone browsers have no Web Bluetooth.
+
+The live copy is in the cougarcave-site repo under `site/radio/`, with a `SOURCE` file naming the commit here. Change the code here, then copy it there.
+
 ## Run
 
 ```

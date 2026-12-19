@@ -188,3 +188,4 @@ $('btBackup').onclick = () => { setPowerOnMessage(state.img, $('ponMsg').value);
 $('btWrite').onclick = writeRadio;
 if (!navigator.bluetooth) log('Web Bluetooth is not available in this browser.');
 log(`Ready. ${CHANNELS} channels.`);
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch((e) => log('Offline mode unavailable: ' + e.message));

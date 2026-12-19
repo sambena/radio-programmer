@@ -1,0 +1,13 @@
+{
+  "name": "Radio Programmer",
+  "short_name": "Radio",
+  "description": "Program TIDRADIO TD-H8 radios over Bluetooth. Never updates firmware.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f5f2",
+  "theme_color": "#2f6f4f",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
