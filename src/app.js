@@ -1,5 +1,5 @@
 import { MEM_SIZE, CHANNELS, POWER, readAll, writeChannel, toneText, parseTone, firmwareTag, powerOnMessage, setPowerOnMessage } from './codec.js';
-import { connectRadio, download, upload } from './protocol.js';
+import { connectRadio, download, upload, WRITE_OK } from './protocol.js';
 import { openBluetooth, openSerial } from './links.js';
 import { legalCheck, planFor, REPEATER_OUTPUTS, GMRS } from './gmrs.js';
 
@@ -134,6 +134,7 @@ function addRepeater() {
 
 async function writeRadio() {
   if (!state.opener) { alert('Read the radio first, so this is written back to the same radio.'); return; }
+  if (state.radio && !WRITE_OK.includes(state.radio.id)) { alert(`Writing to the ${state.radio.model} is turned off until its memory layout is checked. Reading is safe.`); return; }
   setPowerOnMessage(state.img, $('ponMsg').value);
   const problems = state.channels.flatMap((c) => legalCheck(c).map((p) => `Ch ${c.number}: ${p}`));
   if (problems.length && !confirm(`Some channels break GMRS rules:\n\n${problems.slice(0, 8).join('\n')}\n\nWrite anyway?`)) return;

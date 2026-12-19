@@ -12,7 +12,9 @@ const MAGICS = [
 const ACK = 0x06;
 const BLOCK = 0x20;
 
-export const MODELS = { 'P31183': 'TD-H8 (open)', 'P31184': 'TD-H8 GMRS', 'P31185': 'TD-H8 ham' };
+export const MODELS = { 'P31183': 'TD-H8 (open)', 'P31184': 'TD-H8 GMRS', 'P31185': 'TD-H8 ham', 'TDH84G': 'TD-H8 GMRS 4th gen' };
+// Models whose memory layout is confirmed to match CHIRP's. Others may be read, but not written.
+export const WRITE_OK = ['P31183', 'P31184', 'P31185'];
 
 const hex = (a) => Array.from(a, (b) => b.toString(16).padStart(2, '0')).join(' ');
 
@@ -52,10 +54,12 @@ export async function connectRadio(link, log = () => {}) {
 async function readBlock(link, addr) {
   const cmd = new Uint8Array([0x52, addr >> 8, addr & 0xff, BLOCK]);
   await link.write(cmd);
-  const resp = await link.read(5 + BLOCK, 3000);
-  if (resp.length < 5 + BLOCK || resp[0] !== 0x57 || resp[1] !== cmd[1] || resp[2] !== cmd[2]) {
-    throw new Error(`Bad reply reading block ${addr.toString(16)}: ${hex(resp.slice(0, 8))}`);
+  const resp = await link.read(4 + BLOCK, 3000);
+  if (resp.length < 4 + BLOCK || resp[0] !== 0x57 || resp[1] !== cmd[1] || resp[2] !== cmd[2]) {
+    throw new Error(`Bad reply reading block ${addr.toString(16)} (${resp.length} bytes): ${hex(resp.slice(0, 8))}`);
   }
+  // Older radios add a checksum byte after the data; the 4th-gen TD-H8 does not. Take it if it comes.
+  await link.read(1, addr === 0 ? 400 : 60);
   return resp.slice(4, 4 + BLOCK);
 }
 
