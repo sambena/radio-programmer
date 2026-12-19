@@ -36,7 +36,7 @@ test('tones match CHIRP encoding', () => {
 
 test('repeater channel round-trips with +5 MHz and tones', () => {
   const img = blank();
-  const ch = { number: 31, empty: false, rxMHz: 462.625, txMHz: 467.625, name: 'Orem', power: 'High', narrow: false, rxTone: { type: 'CTCSS', hz: 123 }, txTone: { type: 'CTCSS', hz: 123 }, scan: false };
+  const ch = { number: 31, empty: false, rxMHz: 462.625, txMHz: 467.625, name: 'Hilltop', power: 'High', narrow: false, rxTone: { type: 'CTCSS', hz: 123 }, txTone: { type: 'CTCSS', hz: 123 }, scan: false };
   writeChannel(img, ch);
   const c = readChannel(img, 31);
   assert.equal(c.txMHz, 467.625);

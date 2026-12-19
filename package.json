@@ -2,5 +2,10 @@
   "name": "radio-programmer",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test test/*.test.mjs", "start": "node serve.mjs" }
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "start": "node serve.mjs"
+  },
+  "license": "GPL-3.0-only",
+  "description": "Program TIDRADIO TD-H8 GMRS radios over Bluetooth; never updates firmware"
 }
