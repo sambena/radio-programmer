@@ -1,0 +1,6 @@
+{
+  "name": "radio-programmer",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test test/*.test.mjs", "start": "node serve.mjs" }
+}
