@@ -2,9 +2,10 @@ import { MEM_SIZE, CHANNELS, POWER, setLayout, readAll, writeChannel, toneText, 
 import { connectRadio, download, upload, WRITE_OK } from './protocol.js';
 import { openBluetooth, openSerial } from './links.js';
 import { legalCheck, planFor, REPEATER_OUTPUTS, GMRS } from './gmrs.js';
+import { homeStatus, listRadios, readHome, writeHome } from './home.js';
 
 const $ = (id) => document.getElementById(id);
-const state = { link: null, opener: null, radio: null, original: null, img: null, channels: [], dirty: new Set() };
+const state = { link: null, opener: null, home: null, radio: null, original: null, img: null, channels: [], dirty: new Set() };
 
 function log(msg) { const el = $('log'); el.textContent += msg + '\n'; el.scrollTop = el.scrollHeight; }
 function status(msg) { $('status').textContent = msg; }
@@ -37,6 +38,34 @@ async function readRadio(opener) {
     downloadFile(img, backupName('before'));
     status(`Read ${r.model}. A backup of it was saved to your downloads.`);
   });
+}
+
+async function readThroughHome() {
+  busy(true);
+  try {
+    status('Asking the home server which radios it can hear…');
+    const radios = await listRadios();
+    if (!radios.length) throw new Error('The home server hears no radio. Turn the radio on with Bluetooth on, keep it near the server, and close any app connected to it.');
+    let pick = radios[0];
+    if (radios.length > 1) {
+      const n = Number(prompt(radios.map((r, i) => `${i + 1}. ${r.name} (${r.address})`).join('\n') + '\n\nWhich radio?', '1'));
+      pick = radios[n - 1];
+      if (!pick) { status('No radio chosen.'); return; }
+    }
+    log(`Home server: reading ${pick.name} (${pick.address})`);
+    status(`Reading ${pick.name} through the home server. This takes about 30 seconds…`);
+    const r = await readHome(pick.address);
+    state.link = null; state.opener = null;
+    state.home = { address: pick.address };
+    state.radio = { id: r.id, model: r.model };
+    setLayout(r.id);
+    loadImage(r.img, `${r.model} through the home server`);
+    downloadFile(r.img, backupName('before'));
+    status(`Read ${r.model}. A backup of it was saved to your downloads.`);
+  } catch (e) {
+    log('Error: ' + e.message);
+    status(e.status === 401 ? 'Your sign-in ended. Reload the page to sign in again.' : e.message);
+  } finally { busy(false); }
 }
 
 function loadImage(img, source) {
@@ -134,12 +163,24 @@ function addRepeater() {
 }
 
 async function writeRadio() {
-  if (!state.opener) { alert('Read the radio first, so this is written back to the same radio.'); return; }
+  if (!state.opener && !state.home) { alert('Read the radio first, so this is written back to the same radio.'); return; }
   if (state.radio && !WRITE_OK.includes(state.radio.id)) { alert(`Writing to the ${state.radio.model} is turned off until its memory layout is checked. Reading is safe.`); return; }
   setPowerOnMessage(state.img, $('ponMsg').value);
   const problems = state.channels.flatMap((c) => legalCheck(c).map((p) => `Ch ${c.number}: ${p}`));
   if (problems.length && !confirm(`Some channels break GMRS rules:\n\n${problems.slice(0, 8).join('\n')}\n\nWrite anyway?`)) return;
   if (!confirm(`Write ${state.dirty.size} changed channel(s) to the radio?`)) return;
+  if (state.home) {
+    busy(true);
+    try {
+      status('Writing through the home server…');
+      await writeHome(state.home.address, state.img, state.radio?.id);
+      state.original = state.img.slice();
+      state.dirty.clear();
+      render();
+      status('Written. The radio restarts with the new channels.');
+    } catch (e) { log('Error: ' + e.message); status(e.message); } finally { busy(false); }
+    return;
+  }
   try {
     await withLink(state.opener, async (link) => {
       status('Talking to the radio…');
@@ -173,8 +214,23 @@ for (const f of REPEATER_OUTPUTS) {
   const g = GMRS.find((x) => x.mhz === f);
   $('rptCh').append(new Option(`${g.ch}R (${f.toFixed(3)})`, f));
 }
-$('btBle').onclick = () => readRadio(openBluetooth).catch(() => {});
-$('btSerial').onclick = () => readRadio(openSerial).catch(() => {});
+$('btBle').onclick = () => { state.home = null; readRadio(openBluetooth).catch(() => {}); };
+$('btSerial').onclick = () => { state.home = null; readRadio(openSerial).catch(() => {}); };
+$('btHome').onclick = readThroughHome;
+homeStatus().then((h) => {
+  if (!h.available) return;
+  const who = $('who');
+  who.hidden = false;
+  if (!h.signedIn) {
+    who.textContent = 'The home server needs you to sign in. ';
+    const a = document.createElement('a'); a.href = h.signin; a.textContent = 'Sign in'; who.append(a);
+    return;
+  }
+  if (!h.owner) { who.textContent = `Signed in as ${h.name}. Only the owner can use the home server.`; return; }
+  $('btHome').hidden = false;
+  $('btBle').classList.remove('primary');
+  who.textContent = `Signed in as ${h.name}. The home server can reach a radio near it, from anywhere.`;
+});
 $('btOpen').onclick = () => $('file').click();
 $('file').onchange = async () => {
   const f = $('file').files[0]; if (!f) return;

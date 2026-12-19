@@ -9,7 +9,7 @@ const port = Number(process.env.PORT || 5180);
 
 createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^([/\\])+/, '');
-  if (path.includes('..') || !(['', 'index.html', 'sw.js', 'icon.svg', 'manifest.webmanifest'].includes(path) || path.startsWith('src'))) { res.writeHead(404).end(); return; }
+  if (path.includes('..') || !(['', 'index.html', 'app.css', 'sw.js', 'icon.svg', 'manifest.webmanifest'].includes(path) || path.startsWith('src'))) { res.writeHead(404).end(); return; }
   try {
     const file = join(root, path || 'index.html');
     res.writeHead(200, { 'content-type': types[extname(file)] || 'application/octet-stream' }).end(await readFile(file));

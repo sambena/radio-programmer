@@ -1,7 +1,9 @@
 // Keeps the app working with no signal: serve from cache, refresh the cache in the background.
-const CACHE = 'radio-programmer-v2';
-const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg',
-  'src/app.js', 'src/codec.js', 'src/gmrs.js', 'src/links.js', 'src/protocol.js'];
+const CACHE = 'radio-programmer-v3';
+const FILES = ['./', 'index.html', 'app.css', 'manifest.webmanifest', 'icon.svg',
+  'src/app.js', 'src/codec.js', 'src/gmrs.js', 'src/home.js', 'src/links.js', 'src/protocol.js'];
+
+const OWN = new Set(FILES.map((f) => new URL(f, self.registration.scope).pathname));
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -11,7 +13,9 @@ self.addEventListener('activate', (e) => {
     .then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  const url = new URL(e.request.url);
+  // Only the app's own files: sign-in and the home server's answers must always come fresh.
+  if (e.request.method !== 'GET' || url.origin !== location.origin || !OWN.has(url.pathname)) return;
   // Network first, so fixes arrive at once; the cache is the fallback with no signal.
   e.respondWith(fetch(e.request).then((r) => {
     if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
