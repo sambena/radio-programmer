@@ -17,7 +17,7 @@ The Bluetooth side is untested on a real radio: the page searches common BLE ser
 
 Open https://cougarcave.dev/radio/ in Chrome on Android, then menu → **Add to Home screen** (or **Install app**). It opens like an app and works without signal once loaded. iPhone browsers have no Web Bluetooth.
 
-The live copy is in the cougarcave-site repo under `site/radio/`, with a `SOURCE` file naming the commit here. Change the code here, then copy it there.
+The live copy is in the cougarcave-site repo under `site/radio/`. Publish with `node publish.mjs D:/Work/cougarcave-site` (it stamps every script address with the commit, so no cache serves a mixed release), then open a PR there and run its `deploy.sh`.
 
 ## Run
 
