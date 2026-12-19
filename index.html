@@ -35,6 +35,16 @@
     <div class="status" id="status"></div>
   </section>
 
+  <section id="listen" hidden>
+    <h2>Listen</h2>
+    <div class="row">
+      <label class="inline">Channel <select id="lsCh"></select></label>
+      <button id="btListen" class="primary">Listen</button>
+    </div>
+    <audio id="lsAudio" controls hidden></audio>
+    <p class="note">The receiver next to the home server picks up what's said on the channel, and you hear it here from anywhere. Scan holds on whichever 462 MHz channel is busy. Listening only: it can't transmit.</p>
+  </section>
+
   <section id="edit" hidden>
     <h2>2. Channels</h2>
     <div class="row">

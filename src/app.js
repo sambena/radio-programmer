@@ -2,7 +2,7 @@ import { MEM_SIZE, CHANNELS, POWER, setLayout, readAll, writeChannel, toneText, 
 import { connectRadio, download, upload, WRITE_OK } from './protocol.js';
 import { openBluetooth, openSerial } from './links.js';
 import { legalCheck, planFor, REPEATER_OUTPUTS, GMRS } from './gmrs.js';
-import { homeStatus, listRadios, readHome, writeHome } from './home.js';
+import { homeStatus, listRadios, readHome, writeHome, listenUrl } from './home.js';
 
 const $ = (id) => document.getElementById(id);
 const state = { link: null, opener: null, home: null, radio: null, original: null, img: null, channels: [], dirty: new Set() };
@@ -228,9 +228,23 @@ homeStatus().then((h) => {
   }
   if (!h.owner) { who.textContent = `Signed in as ${h.name}. Only the owner can use the home server.`; return; }
   $('btHome').hidden = false;
+  setupListen();
   $('btBle').classList.remove('primary');
   who.textContent = `Signed in as ${h.name}. The home server can reach a radio near it, from anywhere.`;
 });
+function setupListen() {
+  const sel = $('lsCh');
+  sel.add(new Option('Scan 462 MHz channels', 'scan'));
+  for (const g of GMRS) sel.add(new Option(`${g.ch} — ${g.mhz} MHz`, String(g.ch)));
+  const audio = $('lsAudio'), btn = $('btListen');
+  const stop = () => { audio.pause(); audio.removeAttribute('src'); audio.load(); audio.hidden = true; btn.textContent = 'Listen'; };
+  const play = () => { audio.src = listenUrl(sel.value); audio.hidden = false; btn.textContent = 'Stop';
+    audio.play().catch((e) => { stop(); $('status').textContent = 'Could not start listening: ' + e.message; }); };
+  btn.onclick = () => (audio.hidden ? play() : stop());
+  sel.onchange = () => { if (!audio.hidden) play(); };
+  audio.onerror = () => { if (!audio.hidden) { stop(); $('status').textContent = 'Listening stopped: the home receiver is not answering.'; } };
+  $('listen').hidden = false;
+}
 $('btOpen').onclick = () => $('file').click();
 $('file').onchange = async () => {
   const f = $('file').files[0]; if (!f) return;

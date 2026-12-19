@@ -7,6 +7,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { connectRadio, download, upload, WRITE_OK } from '../src/protocol.js';
 import { MEM_SIZE, setLayout } from '../src/codec.js';
 import { scan, openRadio } from './ble.mjs';
+import { createListener, frequencies } from './sdr.mjs';
 
 const PORT = Number(process.env.PORT || 8797);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -15,6 +16,7 @@ if (token.length < 32) throw new Error('Bridge token must be at least 32 charact
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 let busy = null; // one radio job at a time
+const listener = createListener({ log });
 
 function authorized(req) {
   const got = Buffer.from(String(req.headers.authorization || '').replace(/^Bearer /, ''));
@@ -52,6 +54,16 @@ createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/healthz') return send(res, 200, { ok: true, busy: !!busy });
     if (!authorized(req)) return send(res, 401, { error: 'unauthorized', message: 'Bridge token required.' });
 
+    // Listening through the SDR (if there is one): an MP3 stream of a GMRS channel, or "scan".
+    if (req.method === 'GET' && url.pathname === '/api/listen/status') return send(res, 200, listener.status());
+    if (req.method === 'GET' && url.pathname === '/api/listen') {
+      const choice = url.searchParams.get('ch') || 'scan';
+      if (!frequencies(choice)) return send(res, 400, { error: 'bad_channel', message: 'Pick a GMRS channel 1-22, or scan.' });
+      res.writeHead(200, { 'content-type': 'audio/mpeg', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
+      const detach = listener.attach(choice, res);
+      req.on('close', detach);
+      return;
+    }
     if (req.method === 'GET' && url.pathname === '/api/radios') {
       return send(res, 200, { radios: await job('scan', () => scan(8000)) });
     }

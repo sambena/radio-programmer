@@ -36,3 +36,6 @@ export async function writeHome(address, img, expectId) {
   for (let i = 0; i < img.length; i += 0x8000) s += String.fromCharCode(...img.subarray(i, i + 0x8000));
   return call('write', { address, image: btoa(s), expectId });
 }
+
+// The SDR next to the home server, as an MP3 stream of a GMRS channel (1-22) or "scan".
+export function listenUrl(ch) { return BASE + 'listen?ch=' + encodeURIComponent(ch); }
