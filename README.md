@@ -57,6 +57,23 @@ npm test
 To host it, serve the folder over https. `node publish.mjs <site checkout>` writes a copy to `<site checkout>/site/radio/` with every
 script address stamped with the commit, so no cache serves a mixed release.
 
+## Home server bridge
+
+`bridge/` lets a Linux machine with Bluetooth read and write the radio for you, so the radio can stay at home.
+It uses BlueZ through `node-ble` and the same protocol code as the page, keeps nothing, and needs a bearer token on every request.
+Keep it on your home network; put sign-in in front of it before reaching it from the internet.
+
+```
+sudo apt install bluez nodejs npm   # plus firmware for your Bluetooth chip, e.g. firmware-mediatek
+cd bridge && npm install --omit=dev
+sudo useradd --system -G bluetooth radio
+sudo cp dbus-radio-bridge.conf /etc/dbus-1/system.d/radio-bridge.conf && sudo systemctl reload dbus
+head -c 32 /dev/urandom | base64 | sudo tee /etc/radio-bridge/token   # chown root:radio, chmod 640
+sudo cp radio-bridge.service /etc/systemd/system/ && sudo systemctl enable --now radio-bridge
+```
+
+`GET /api/radios` scans; `POST /api/read {address}` returns the memory image (base64); `POST /api/write {address, image, expectId}` writes it.
+
 ## License
 
 GPL-3.0, like CHIRP, whose TD-H8 driver this builds on.

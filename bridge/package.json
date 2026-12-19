@@ -1,0 +1,9 @@
+{
+  "name": "radio-bridge",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "description": "Reads and writes TD-H8 radios through a Linux machine's Bluetooth (BlueZ), for the Radio Programmer",
+  "scripts": { "start": "node server.mjs" },
+  "dependencies": { "node-ble": "^1.13.0" }
+}

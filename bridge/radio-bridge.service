@@ -1,0 +1,20 @@
+[Unit]
+Description=Radio bridge (TD-H8 over Bluetooth)
+After=bluetooth.service network-online.target
+Wants=bluetooth.service
+
+[Service]
+User=radio
+Group=radio
+WorkingDirectory=/opt/radio-programmer/bridge
+Environment=PORT=8797 BRIDGE_TOKEN_FILE=/etc/radio-bridge/token
+ExecStart=/usr/bin/node server.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
