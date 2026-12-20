@@ -5,8 +5,12 @@ import { spawn } from 'node:child_process';
 import { GMRS } from '../src/gmrs.js';
 
 const RATE = 12500;              // narrowband FM audio rate rtl_fm hands to ffmpeg
-const SQUELCH = Number(process.env.SDR_SQUELCH || 40);
-const GAIN = process.env.SDR_GAIN || '';      // empty: automatic
+// Measured 2026-12-19 on the home SDR (telescopic whip, indoors): at gain 30, squelch 40 already shuts out the static
+// on an idle channel; 50 leaves a margin. Automatic gain needed about 80, so a fixed gain keeps weak voices audible.
+const SQUELCH = Number(process.env.SDR_SQUELCH || 50);
+const GAIN = process.env.SDR_GAIN ?? '30';     // empty string: automatic
+const TICK_MS = 100;             // with the squelch shut rtl_fm sends nothing; fill each quiet tick with silence
+const SILENCE = Buffer.alloc((RATE * 2 * TICK_MS) / 1000);
 const IDLE_MS = 5000;            // stop the SDR this long after the last listener leaves
 
 // "scan": the 462 MHz channels a TD-H8 can transmit on at full power (1-7, 15-22); rtl_fm holds on any that opens.
@@ -52,8 +56,12 @@ export function createListener({ log = () => {}, spawnImpl = spawn } = {}) {
       if (GAIN) args.push('-g', GAIN);
       const rtl = spawnImpl('rtl_fm', args, { stdio: ['ignore', 'pipe', 'ignore'] });
       const ffmpeg = spawnImpl('ffmpeg', ['-loglevel', 'error', '-f', 's16le', '-ar', String(RATE), '-ac', '1', '-i', 'pipe:0',
-        '-af', 'highpass=f=300,lowpass=f=3000', '-ar', '22050', '-f', 'mp3', '-b:a', '32k', 'pipe:1'], { stdio: ['pipe', 'pipe', 'ignore'] });
-      rtl.stdout.pipe(ffmpeg.stdin);
+        '-af', 'highpass=f=300,lowpass=f=3000,afftdn=nf=-25', '-ar', '22050', '-f', 'mp3', '-b:a', '32k', 'pipe:1'], { stdio: ['pipe', 'pipe', 'ignore'] });
+      // A steady stream for the listeners: rtl_fm's audio when a channel is open, silence while the squelch is shut.
+      let heard = false;
+      rtl.stdout.on('data', (chunk) => { heard = true; ffmpeg.stdin.write(chunk); });
+      const pump = setInterval(() => { if (!heard) ffmpeg.stdin.write(SILENCE); heard = false; }, TICK_MS);
+      rtl.once('exit', () => clearInterval(pump));
       ffmpeg.stdin.on('error', () => {});
       const me = { choice, rtl, ffmpeg };
       current = me;
