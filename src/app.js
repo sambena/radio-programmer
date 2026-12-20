@@ -237,9 +237,12 @@ function setupListen() {
   sel.add(new Option('Scan 462 MHz channels', 'scan'));
   for (const g of GMRS) sel.add(new Option(`${g.ch} — ${g.mhz} MHz`, String(g.ch)));
   const audio = $('lsAudio'), btn = $('btListen');
-  const stop = () => { audio.pause(); audio.removeAttribute('src'); audio.load(); audio.hidden = true; btn.textContent = 'Listen'; };
+  const stop = () => { $('status').textContent = ''; audio.pause(); audio.removeAttribute('src'); audio.load(); audio.hidden = true; btn.textContent = 'Listen'; };
+  const say = (t) => { $('status').textContent = t; };
   const play = () => { audio.src = listenUrl(sel.value); audio.hidden = false; btn.textContent = 'Stop';
-    audio.play().catch((e) => { stop(); $('status').textContent = 'Could not start listening: ' + e.message; }); };
+    say('Starting the receiver… sound comes in a few seconds.');
+    audio.play().catch((e) => { stop(); say('Could not start listening: ' + e.message); }); };
+  audio.onplaying = () => say(`Listening on ${sel.options[sel.selectedIndex].text}.`);
   btn.onclick = () => (audio.hidden ? play() : stop());
   sel.onchange = () => { if (!audio.hidden) play(); };
   audio.onerror = () => { if (!audio.hidden) { stop(); $('status').textContent = 'Listening stopped: the home receiver is not answering.'; } };

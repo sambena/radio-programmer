@@ -22,39 +22,66 @@ export function createListener({ log = () => {}, spawnImpl = spawn } = {}) {
   let current = null;            // { choice, rtl, ffmpeg }
   const clients = new Set();
   let idleTimer = null;
+  let released = Promise.resolve(); // settles once the last rtl_fm has exited and let go of the tuner
+  let generation = 0;
 
   function stop() {
     if (!current) return;
     const { rtl, ffmpeg, choice } = current;
     current = null;
+    released = new Promise((done) => {
+      if (rtl.exitCode !== null || rtl.signalCode !== null) return done();
+      rtl.once('exit', done); rtl.once('error', done);
+      setTimeout(() => { rtl.kill('SIGKILL'); done(); }, 3000).unref?.();
+    });
     rtl.kill('SIGTERM'); ffmpeg.kill('SIGTERM');
     log(`sdr stopped (${choice})`);
   }
 
-  function start(choice) {
+  // Retunes to `choice`: waits for the previous rtl_fm to release the tuner, since only one program can hold it.
+  // A tuner that is still busy makes rtl_fm exit at once; that is retried a few times before the listeners are ended.
+  function start(choice, tries = 3) {
     stop();
-    const freqs = frequencies(choice);
-    const args = ['-M', 'fm', ...freqs.flatMap((f) => ['-f', `${f}M`]), '-s', String(RATE), '-l', String(SQUELCH), '-E', 'pad'];
-    if (GAIN) args.push('-g', GAIN);
-    const rtl = spawnImpl('rtl_fm', args, { stdio: ['ignore', 'pipe', 'ignore'] });
-    const ffmpeg = spawnImpl('ffmpeg', ['-loglevel', 'error', '-f', 's16le', '-ar', String(RATE), '-ac', '1', '-i', 'pipe:0',
-      '-af', 'highpass=f=300,lowpass=f=3000', '-ar', '22050', '-f', 'mp3', '-b:a', '32k', 'pipe:1'], { stdio: ['pipe', 'pipe', 'ignore'] });
-    rtl.stdout.pipe(ffmpeg.stdin);
-    ffmpeg.stdin.on('error', () => {});
-    const me = { choice, rtl, ffmpeg };
-    current = me;
-    ffmpeg.stdout.on('data', (chunk) => { for (const c of clients) c.write(chunk); });
-    const ended = (what) => () => {
-      if (current !== me) return;
-      log(`sdr ${what} exited; ending ${clients.size} listener(s)`);
-      stop();
-      for (const c of clients) c.end();
-      clients.clear();
-    };
-    rtl.on('exit', ended('rtl_fm')); ffmpeg.on('exit', ended('ffmpeg'));
-    rtl.on('error', ended('rtl_fm')); ffmpeg.on('error', ended('ffmpeg'));
-    log(`sdr listening on ${choice} (${freqs.join(', ')} MHz)`);
+    const gen = ++generation;
+    const placeholder = { choice, rtl: null, ffmpeg: null };
+    current = placeholder;
+    released.then(() => {
+      if (generation !== gen) return;
+      const freqs = frequencies(choice);
+      const args = ['-M', 'fm', ...freqs.flatMap((f) => ['-f', `${f}M`]), '-s', String(RATE), '-l', String(SQUELCH), '-E', 'pad'];
+      if (GAIN) args.push('-g', GAIN);
+      const rtl = spawnImpl('rtl_fm', args, { stdio: ['ignore', 'pipe', 'ignore'] });
+      const ffmpeg = spawnImpl('ffmpeg', ['-loglevel', 'error', '-f', 's16le', '-ar', String(RATE), '-ac', '1', '-i', 'pipe:0',
+        '-af', 'highpass=f=300,lowpass=f=3000', '-ar', '22050', '-f', 'mp3', '-b:a', '32k', 'pipe:1'], { stdio: ['pipe', 'pipe', 'ignore'] });
+      rtl.stdout.pipe(ffmpeg.stdin);
+      ffmpeg.stdin.on('error', () => {});
+      const me = { choice, rtl, ffmpeg };
+      current = me;
+      const began = Date.now();
+      ffmpeg.stdout.on('data', (chunk) => { for (const c of clients) c.write(chunk); });
+      let done = false;
+      const ended = (what) => () => {
+        if (done || current !== me) return;
+        done = true;
+        if (Date.now() - began < 3000 && tries > 1 && clients.size) {
+          log(`sdr ${what} exited at start (tuner busy?); retrying`);
+          current = null; rtl.kill('SIGTERM'); ffmpeg.kill('SIGTERM');
+          released = new Promise((r) => setTimeout(r, 1000));
+          start(choice, tries - 1);
+          return;
+        }
+        log(`sdr ${what} exited; ending ${clients.size} listener(s)`);
+        stop();
+        for (const c of clients) c.end();
+        clients.clear();
+      };
+      rtl.on('exit', ended('rtl_fm')); ffmpeg.on('exit', ended('ffmpeg'));
+      rtl.on('error', ended('rtl_fm')); ffmpeg.on('error', ended('ffmpeg'));
+      log(`sdr listening on ${choice} (${freqs.join(', ')} MHz)`);
+    });
   }
+
+  function stopPlaceholderSafe() { if (current && !current.rtl) { generation++; current = null; } else stop(); }
 
   return {
     status: () => ({ channel: current?.choice ?? null, listeners: clients.size }),
@@ -66,9 +93,9 @@ export function createListener({ log = () => {}, spawnImpl = spawn } = {}) {
       clients.add(out);
       return () => {
         clients.delete(out);
-        if (!clients.size) { clearTimeout(idleTimer); idleTimer = setTimeout(() => { if (!clients.size) stop(); }, IDLE_MS); }
+        if (!clients.size) { clearTimeout(idleTimer); idleTimer = setTimeout(() => { if (!clients.size) stopPlaceholderSafe(); }, IDLE_MS); }
       };
     },
-    close() { clearTimeout(idleTimer); stop(); for (const c of clients) c.end(); clients.clear(); },
+    close() { clearTimeout(idleTimer); stopPlaceholderSafe(); for (const c of clients) c.end(); clients.clear(); },
   };
 }
