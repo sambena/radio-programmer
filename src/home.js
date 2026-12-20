@@ -39,3 +39,14 @@ export async function writeHome(address, img, expectId) {
 
 // The SDR next to the home server, as an MP3 stream of a GMRS channel (1-22) or "scan".
 export function listenUrl(ch) { return BASE + 'listen?ch=' + encodeURIComponent(ch); }
+
+// Talking through the radio at home: whether a cable and call sign are set up, and sending one recording.
+export const talkStatus = () => call('talk/status');
+
+export async function sendTalk(blob) {
+  const res = await fetch(BASE + 'talk', { method: 'POST', credentials: 'same-origin',
+    headers: { 'content-type': (blob.type || 'audio/webm').split(';')[0], 'x-cave-request': '1' }, body: blob });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.message || `The home server answered ${res.status}.`), { status: res.status, code: data.error });
+  return data;
+}

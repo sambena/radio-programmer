@@ -74,6 +74,24 @@ sudo cp radio-bridge.service /etc/systemd/system/ && sudo systemctl enable --now
 
 `GET /api/radios` scans; `POST /api/read {address}` returns the memory image (base64); `POST /api/write {address, image, expectId}` writes it.
 
+### Listening and talking
+
+With an RTL-SDR on the bridge (`apt install rtl-sdr ffmpeg`, user `radio` in `plugdev`), `GET /api/listen?ch=1..22|scan` streams a channel as MP3.
+
+With a USB audio cable between a TD-H8's K1 jack and the bridge, the page's **Hold to talk** button sends what you say through that radio.
+Either an [AIOC](https://github.com/skuep/AIOC) (keyed through its HID push-to-talk) or a cable that keys the radio by itself on sound, such as the BTECH APRS-K1 PRO, is found automatically.
+
+```
+sudo apt install alsa-utils ffmpeg && sudo usermod -aG audio radio
+sudo cp 99-radio-talk.rules /etc/udev/rules.d/ && sudo udevadm control --reload   # AIOC push-to-talk
+# your call sign: nothing is transmitted without it
+sudo systemctl edit radio-bridge   # [Service] Environment=TALK_CALLSIGN=WSAB123
+```
+
+The bridge sends your call sign in Morse after a message whenever the last one is over 10 minutes old (47 CFR 95.1751), and caps each message at 60 seconds.
+`GET /api/talk/status` says what it found; `POST /api/talk` takes one recording (WebM, Ogg or MP4 audio).
+Check the FCC's rules for remote control of your GMRS station before using it from away from home.
+
 ## License
 
 GPL-3.0, like CHIRP, whose TD-H8 driver this builds on.

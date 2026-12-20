@@ -2,7 +2,7 @@ import { MEM_SIZE, CHANNELS, POWER, setLayout, readAll, writeChannel, toneText, 
 import { connectRadio, download, upload, WRITE_OK } from './protocol.js';
 import { openBluetooth, openSerial } from './links.js';
 import { legalCheck, planFor, REPEATER_OUTPUTS, GMRS } from './gmrs.js';
-import { homeStatus, listRadios, readHome, writeHome, listenUrl } from './home.js';
+import { homeStatus, listRadios, readHome, writeHome, listenUrl, talkStatus, sendTalk } from './home.js';
 
 const $ = (id) => document.getElementById(id);
 const state = { link: null, opener: null, home: null, radio: null, original: null, img: null, channels: [], dirty: new Set() };
@@ -229,6 +229,7 @@ homeStatus().then((h) => {
   if (!h.owner) { who.textContent = `Signed in as ${h.name}. Only the owner can use the home server.`; return; }
   $('btHome').hidden = false;
   setupListen();
+  setupTalk();
   $('btBle').classList.remove('primary');
   who.textContent = `Signed in as ${h.name}. The home server can reach a radio near it, from anywhere.`;
 });
@@ -247,6 +248,47 @@ function setupListen() {
   sel.onchange = () => { if (!audio.hidden) play(); };
   audio.onerror = () => { if (!audio.hidden) { stop(); $('status').textContent = 'Listening stopped: the home receiver is not answering.'; } };
   $('listen').hidden = false;
+}
+// Hold to talk: records while the button is held, then sends the recording to the radio at home in one piece.
+async function setupTalk() {
+  const btn = $('btTalk'), note = $('talkNote');
+  $('talk').hidden = false;
+  const MAX_MS = 60_000;
+  let st;
+  try { st = await talkStatus(); } catch (e) { note.textContent = 'The home server could not say whether it can talk: ' + e.message; return; }
+  if (!st.device) { note.textContent = 'Waiting for the audio cable: plug it into a TD-H8 and the home server, and this button turns on.'; return; }
+  if (!st.callsign) { note.textContent = `Cable found (${st.cable}). Waiting for your call sign to be added to the home server.`; return; }
+  if (!window.MediaRecorder || !navigator.mediaDevices?.getUserMedia) { note.textContent = 'This browser cannot record from the microphone.'; return; }
+  note.textContent = `Ready: ${st.cable}, keyed ${st.keying}.`;
+  btn.disabled = false;
+  let mic = null, rec = null, chunks = [], began = 0, cap = null;
+  const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
+  const begin = async (ev) => {
+    ev.preventDefault();
+    if (rec || btn.disabled) return;
+    try { mic ||= await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+    catch (e) { note.textContent = 'The microphone is not allowed: ' + e.message; return; }
+    chunks = []; rec = new MediaRecorder(mic, type ? { mimeType: type } : undefined);
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    rec.onstop = send;
+    rec.start(); began = Date.now();
+    btn.classList.add('live'); btn.textContent = 'Recording… let go to send';
+    cap = setTimeout(end, MAX_MS);
+  };
+  const end = () => { clearTimeout(cap); if (rec && rec.state === 'recording') rec.stop(); };
+  async function send() {
+    const held = Date.now() - began, blob = new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' });
+    rec = null; btn.classList.remove('live');
+    if (held < 400) { btn.textContent = 'Hold to talk'; note.textContent = 'Hold the button while you speak.'; return; }
+    btn.disabled = true; btn.textContent = 'Sending…';
+    note.textContent = 'The radio at home is transmitting…';
+    try { const r = await sendTalk(blob); note.textContent = `Sent: ${r.seconds} seconds on the air${r.identified ? ', with your call sign' : ''}.`; }
+    catch (e) { note.textContent = 'Not sent: ' + e.message; }
+    finally { btn.disabled = false; btn.textContent = 'Hold to talk'; }
+  }
+  btn.addEventListener('pointerdown', begin);
+  for (const e of ['pointerup', 'pointercancel', 'pointerleave']) btn.addEventListener(e, end);
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 $('btOpen').onclick = () => $('file').click();
 $('file').onchange = async () => {

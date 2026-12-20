@@ -1,0 +1,2 @@
+# Lets the radio bridge (user "radio") key a TD-H8 through an AIOC cable's push-to-talk (CM108-style HID, 1209:7388).
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="7388", GROUP="radio", MODE="0660"

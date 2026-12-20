@@ -1,5 +1,5 @@
 // Keeps the app working with no signal: serve from cache, refresh the cache in the background.
-const CACHE = 'radio-programmer-v4';
+const CACHE = 'radio-programmer-v5';
 const FILES = ['./', 'index.html', 'app.css', 'manifest.webmanifest', 'icon.svg',
   'src/app.js', 'src/codec.js', 'src/gmrs.js', 'src/home.js', 'src/links.js', 'src/protocol.js'];
 

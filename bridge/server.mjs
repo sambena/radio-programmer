@@ -8,6 +8,7 @@ import { connectRadio, download, upload, WRITE_OK } from '../src/protocol.js';
 import { MEM_SIZE, setLayout } from '../src/codec.js';
 import { scan, openRadio } from './ble.mjs';
 import { createListener, frequencies } from './sdr.mjs';
+import { createTalker } from './talk.mjs';
 
 const PORT = Number(process.env.PORT || 8797);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -17,6 +18,7 @@ if (token.length < 32) throw new Error('Bridge token must be at least 32 charact
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 let busy = null; // one radio job at a time
 const listener = createListener({ log });
+const talker = createTalker({ log });
 
 function authorized(req) {
   const got = Buffer.from(String(req.headers.authorization || '').replace(/^Bearer /, ''));
@@ -63,6 +65,14 @@ createServer(async (req, res) => {
       const detach = listener.attach(choice, res);
       req.on('close', detach);
       return;
+    }
+    // Talking through a radio with an audio cable plugged into this machine: one short recording per request.
+    if (req.method === 'GET' && url.pathname === '/api/talk/status') return send(res, 200, talker.status());
+    if (req.method === 'POST' && url.pathname === '/api/talk') {
+      let size = 0; const parts = [];
+      for await (const c of req) { size += c.length; if (size > 4 * 1024 * 1024) return send(res, 413, { error: 'too_large', message: 'That recording is too long.' }); parts.push(c); }
+      try { return send(res, 200, await talker.transmit(Buffer.concat(parts))); }
+      catch (e) { if (e.code) return send(res, e.status || 502, { error: e.code, message: e.message }); throw e; }
     }
     if (req.method === 'GET' && url.pathname === '/api/radios') {
       return send(res, 200, { radios: await job('scan', () => scan(8000)) });

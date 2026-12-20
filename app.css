@@ -31,3 +31,7 @@ label.inline { display:flex; gap:6px; align-items:center; }
 .note { color:var(--mute); font-size:13px; margin:8px 0 0; }
 .spaced { margin-top:8px; }
 .who { color:var(--mute); font-size:13px; margin:6px 0 0; }
+
+/* Hold to talk: a big target that stays put under the thumb, red while recording. */
+button.talk { min-width: 14rem; min-height: 4rem; font-size: 1.15rem; touch-action: none; user-select: none; -webkit-user-select: none; }
+button.talk.live { background: #b3261e; border-color: #b3261e; color: #fff; }
